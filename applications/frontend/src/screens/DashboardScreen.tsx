@@ -416,6 +416,13 @@ export function DashboardScreen({
               {latestReading && (
                 <span className={`text-xs ${isStale ? "text-destructive" : "text-muted-foreground"}`}>
                   Última leitura há {formatFreshness(secondsSinceLastReading ?? 0)}
+                  {system.deviceIp && (
+                    <>
+                      {" · "}
+                      {system.deviceIp.includes(":") ? "IPv6" : "IPv4"}{" "}
+                      <span className="font-mono">{system.deviceIp}</span>
+                    </>
+                  )}
                 </span>
               )}
             </div>
