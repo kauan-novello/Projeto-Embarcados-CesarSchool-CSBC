@@ -29,11 +29,16 @@ def main() -> None:
     parser.add_argument("--pairing", action="store_true", help="Publica em modo pareamento")
     parser.add_argument("--host", default="localhost")
     parser.add_argument("--port", type=int, default=1883)
-    parser.add_argument("--username", default=os.environ.get("MQTT_USERNAME"))
-    parser.add_argument("--password", default=os.environ.get("MQTT_PASSWORD"))
+    parser.add_argument("--username", default=os.environ.get("MQTT_USERNAME", "device"))
+    parser.add_argument(
+        "--password", default=os.environ.get("MQTT_PASSWORD") or os.environ.get("MQTT_DEVICE_PASSWORD")
+    )
     parser.add_argument("--interval", type=float, default=5.0, help="Segundos entre publicações")
     parser.add_argument("--count", type=int, default=0, help="Quantidade de leituras (0 = infinito)")
     parser.add_argument("--overheat", action="store_true", help="Força panel_temp_c=70 pra testar o alerta")
+    parser.add_argument("--temp", type=float, help="Fixa ambient_temp_c, ex.: 42")
+    parser.add_argument("--umidade", type=float, help="Fixa ambient_humidity_pct, ex.: 97")
+    parser.add_argument("--particulados", type=float, help="Fixa particulate_pct, ex.: 25")
     args = parser.parse_args()
     if not args.username or not args.password:
         parser.error("broker credentials required: --username/--password or MQTT_USERNAME/MQTT_PASSWORD")
@@ -46,6 +51,12 @@ def main() -> None:
         reading = make_reading(datetime.now().hour)
         if args.overheat:
             reading["panel_temp_c"] = 70.0
+        if args.temp is not None:
+            reading["ambient_temp_c"] = args.temp
+        if args.umidade is not None:
+            reading["ambient_humidity_pct"] = args.umidade
+        if args.particulados is not None:
+            reading["particulate_pct"] = args.particulados
         if args.pairing:
             reading["pairing_mode"] = True
         publish.single(topic, payload=json.dumps(reading), hostname=args.host, port=args.port, auth=auth)

@@ -50,3 +50,12 @@ def client(db_engine):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def sent_emails(monkeypatch):
+    from app.services import alert_service
+
+    sent: list = []
+    monkeypatch.setattr(alert_service, "dispatch", lambda notifications: sent.extend(notifications))
+    return sent

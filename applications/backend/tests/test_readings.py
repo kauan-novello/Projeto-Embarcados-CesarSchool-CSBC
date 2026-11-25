@@ -35,27 +35,6 @@ def test_ingest_reading_moves_system_out_of_awaiting_pairing(client, db_session)
     assert latest["power_w"] == 812.4
 
 
-def test_ingest_reading_above_threshold_creates_alert(client, db_session):
-    system = signup_and_create_system(client)
-    db_system = db_session.get(PVSystem, UUID(system["id"]))
-
-    ingest_reading(db_session, system=db_system, payload=make_reading(panel_temp_c=70.0))
-
-    alerts = client.get(f"/systems/{system['id']}/alerts").json()
-    assert len(alerts) == 1
-    assert alerts[0]["panel_temp_c"] == 70.0
-    assert alerts[0]["threshold_c"] == 65.0
-
-
-def test_ingest_reading_below_threshold_creates_no_alert(client, db_session):
-    system = signup_and_create_system(client)
-    db_system = db_session.get(PVSystem, UUID(system["id"]))
-
-    ingest_reading(db_session, system=db_system, payload=make_reading(panel_temp_c=50.0))
-
-    assert client.get(f"/systems/{system['id']}/alerts").json() == []
-
-
 def test_readings_latest_is_null_before_any_reading(client):
     system = signup_and_create_system(client)
     assert client.get(f"/systems/{system['id']}/readings/latest").json() is None

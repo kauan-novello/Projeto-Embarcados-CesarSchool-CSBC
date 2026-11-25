@@ -30,11 +30,15 @@ class ReadingOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class OverheatAlertOut(BaseModel):
+class SensorAlertOut(BaseModel):
     id: UUID
-    panel_temp_c: float | None = None
-    threshold_c: float
+    metric: str
+    value: float
+    peak_value: float
+    threshold: float
+    started_at: datetime
+    resolved_at: datetime | None
     email_to: str | None
-    triggered_at: datetime
+    notified: bool
 
     model_config = {"from_attributes": True}

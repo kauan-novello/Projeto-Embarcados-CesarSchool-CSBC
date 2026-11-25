@@ -1,5 +1,5 @@
 import { apiFetch } from "./api"
-import type { LiveMetrics, MLMetrics, OverheatAlert } from "@/types"
+import type { AlertMetric, LiveMetrics, MLMetrics, SensorAlert } from "@/types"
 
 interface ReadingResponse {
   id: string
@@ -13,12 +13,16 @@ interface ReadingResponse {
   particulate_pct: number | null
 }
 
-interface OverheatAlertResponse {
+interface SensorAlertResponse {
   id: string
-  panel_temp_c: number
-  threshold_c: number
+  metric: AlertMetric
+  value: number
+  peak_value: number
+  threshold: number
+  started_at: string
+  resolved_at: string | null
   email_to: string | null
-  triggered_at: string
+  notified: boolean
 }
 
 interface MLPredictionResponse {
@@ -40,13 +44,17 @@ function toLiveMetrics(response: ReadingResponse): LiveMetrics {
   }
 }
 
-function toOverheatAlert(response: OverheatAlertResponse): OverheatAlert {
+function toSensorAlert(response: SensorAlertResponse): SensorAlert {
   return {
     id: response.id,
-    timestamp: new Date(response.triggered_at),
-    panelTempC: response.panel_temp_c,
-    thresholdC: response.threshold_c,
+    metric: response.metric,
+    timestamp: new Date(response.started_at),
+    resolvedAt: response.resolved_at ? new Date(response.resolved_at) : null,
+    value: response.value,
+    peakValue: response.peak_value,
+    threshold: response.threshold,
     emailTo: response.email_to,
+    notified: response.notified,
   }
 }
 
@@ -73,9 +81,9 @@ export async function listReadings(
   return response.map(toLiveMetrics)
 }
 
-export async function listAlerts(systemId: string): Promise<OverheatAlert[]> {
-  const response = await apiFetch<OverheatAlertResponse[]>(`/systems/${systemId}/alerts`)
-  return response.map(toOverheatAlert)
+export async function listAlerts(systemId: string): Promise<SensorAlert[]> {
+  const response = await apiFetch<SensorAlertResponse[]>(`/systems/${systemId}/alerts`)
+  return response.map(toSensorAlert)
 }
 
 export async function getMlMetrics(systemId: string): Promise<MLMetrics | null> {

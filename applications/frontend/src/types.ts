@@ -67,12 +67,18 @@ export interface MLMetrics {
   modelVersion: string
 }
 
-export interface OverheatAlert {
+export type AlertMetric = "ambient_temp_c" | "ambient_humidity_pct" | "particulate_pct" | "panel_temp_c"
+
+export interface SensorAlert {
   id: string
+  metric: AlertMetric
   timestamp: Date
-  panelTempC: number
-  thresholdC: number
+  resolvedAt: Date | null
+  value: number
+  peakValue: number
+  threshold: number
   emailTo: string | null
+  notified: boolean
 }
 
 export interface HourComparison {

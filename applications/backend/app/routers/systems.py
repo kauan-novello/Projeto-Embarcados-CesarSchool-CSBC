@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.deps import get_current_user
 from app.models.ml_prediction import MLPrediction
-from app.models.overheat_alert import OverheatAlert
 from app.models.plant_hourly import PlantHourly
 from app.models.pv_system import PVSystem
+from app.models.sensor_alert import SensorAlert
 from app.models.sensor_reading import SensorReading
 from app.models.user import User
 from app.schemas.device import DeviceLinkIn
@@ -21,14 +21,14 @@ from app.schemas.ml_prediction import MLPredictionOut
 from app.schemas.model_report import ModelReportOut
 from app.schemas.plant_hourly import PlantHourlyOut
 from app.schemas.pv_system import PVSystemCreate, PVSystemOut, PVSystemUpdate
-from app.schemas.reading import OverheatAlertOut, ReadingOut
-from app.services import energy_overview_service, model_report_service
+from app.schemas.reading import ReadingOut, SensorAlertOut
+from app.services import alert_service, energy_overview_service, model_report_service
 from app.services.device_service import link_device, unlink_device
 from app.services.inverter_service import get_latest_inverter_reading
 from app.services.ml_prediction_service import get_latest_prediction
 from app.services.plant_hourly_service import list_plant_hourly
 from app.services.prediction_service import list_hourly_comparison
-from app.services.reading_service import get_latest_reading, list_alerts, list_readings
+from app.services.reading_service import get_latest_reading, list_readings
 from app.services.system_service import (
     create_system,
     delete_system,
@@ -211,14 +211,14 @@ def get_model(
     return report
 
 
-@router.get("/{system_id}/alerts", response_model=list[OverheatAlertOut])
+@router.get("/{system_id}/alerts", response_model=list[SensorAlertOut])
 def get_alerts(
     system_id: UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[OverheatAlert]:
+) -> list[SensorAlert]:
     system = get_owned_system_or_404(db, system_id=system_id, owner=current_user)
-    return list_alerts(db, system=system)
+    return alert_service.list_alerts(db, system=system)
 
 
 @router.get("/{system_id}/ml-metrics", response_model=MLPredictionOut | None)

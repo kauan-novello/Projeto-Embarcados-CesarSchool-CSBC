@@ -30,7 +30,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
-import { isRecentAlert } from "@/lib/alerts"
+import { alertDescription, alertTitle, isRecentAlert } from "@/lib/alerts"
 import { formatMetric } from "@/lib/format"
 import {
   formatEnergy,
@@ -58,9 +58,9 @@ import type {
   LiveMetrics,
   MLMetrics,
   NewSystemInput,
-  OverheatAlert,
   PlantHour,
   PVSystem,
+  SensorAlert,
 } from "@/types"
 import { AlertsPanel } from "./AlertsPanel"
 import { EditSystemDialog } from "./EditSystemDialog"
@@ -73,6 +73,7 @@ import { NotificationBell, type NotificationItem } from "./NotificationBell"
 import { UserMenu } from "./UserMenu"
 
 const POLL_INTERVAL_MS = 2000
+const ALERTS_POLL_INTERVAL_MS = 10_000
 const INVERTER_POLL_INTERVAL_MS = 30_000
 
 type DashboardTab = "predictions" | "monitoring"
@@ -103,7 +104,7 @@ export function DashboardScreen({
   const [inverterReading, setInverterReading] = useState<InverterMetrics | null>(null)
   const [plantHours, setPlantHours] = useState<PlantHour[]>([])
   const [mlMetrics, setMlMetrics] = useState<MLMetrics | null>(null)
-  const [alerts, setAlerts] = useState<OverheatAlert[]>([])
+  const [alerts, setAlerts] = useState<SensorAlert[]>([])
   const [now, setNow] = useState(() => Date.now())
   const [editOpen, setEditOpen] = useState(false)
   const [startingTraining, setStartingTraining] = useState(false)
@@ -148,7 +149,19 @@ export function DashboardScreen({
   }, [system.id])
 
   useEffect(() => {
-    listAlerts(system.id).then(setAlerts)
+    let cancelled = false
+    const poll = () =>
+      listAlerts(system.id)
+        .then((next) => {
+          if (!cancelled) setAlerts(next)
+        })
+        .catch(() => {})
+    poll()
+    const interval = setInterval(poll, ALERTS_POLL_INTERVAL_MS)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
   }, [system.id])
 
   useEffect(() => {
@@ -169,8 +182,8 @@ export function DashboardScreen({
   const notifications: NotificationItem[] = alerts.slice(0, 5).map((alert) => ({
     id: alert.id,
     timestamp: alert.timestamp,
-    title: "Alerta de superaquecimento",
-    description: `Painel atingiu ${alert.panelTempC}°C (limite: ${alert.thresholdC}°C)`,
+    title: alertTitle(alert),
+    description: alertDescription(alert),
   }))
   const recentNotificationsCount = alerts.filter(isRecentAlert).length
 

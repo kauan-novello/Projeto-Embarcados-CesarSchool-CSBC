@@ -19,8 +19,18 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    alert_email_to: str = ""
-    panel_overheat_threshold_c: float = 65.0
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+
+    alert_cooldown_min: int = 30
+    alert_ambient_temp_c: float = 40.0
+    alert_ambient_temp_hysteresis_c: float = 2.0
+    alert_humidity_pct: float = 95.0
+    alert_humidity_hysteresis_pct: float = 3.0
+    alert_particulate_pct: float = 20.0
+    alert_particulate_hysteresis_pct: float = 5.0
+    alert_panel_temp_c: float = 65.0
+    alert_panel_temp_hysteresis_c: float = 5.0
 
     mlflow_tracking_uri: str = "http://localhost:5000"
     registered_model_name: str = "solarsense-energy-hourly"
