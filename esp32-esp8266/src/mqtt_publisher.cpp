@@ -11,12 +11,17 @@
 
 static const unsigned long RECONNECT_INTERVAL_MS = 5000UL;
 static const uint32_t MDNS_QUERY_TIMEOUT_MS = 2000;
+static const unsigned long IPV6_WAIT_MS = 15000UL;
+static const unsigned long PRIMARY_RETRY_MS = 60000UL;
 
 static const DeviceConfig *deviceConfig = nullptr;
 static char topic[64];
 static char inverterTopic[64];
 static char clientId[40];
 static unsigned long lastAttemptAt = 0;
+static unsigned long firstAttemptAt = 0;
+static unsigned long lastPrimaryRetryAt = 0;
+static bool onFallback = false;
 
 static WiFiClient wifiClient;
 static PubSubClient mqttClient(wifiClient);
@@ -73,15 +78,41 @@ void mqttSetup(const DeviceConfig &config) {
   MDNS.begin(clientId);
 }
 
-void mqttEnsureConnected() {
-  if (mqttClient.connected() || WiFi.status() != WL_CONNECTED) return;
-  if (lastAttemptAt != 0 && millis() - lastAttemptAt < RECONNECT_INTERVAL_MS) return;
-  lastAttemptAt = millis();
+static bool primaryWaitingForIPv6() {
+  return networkIsIPv6Literal(deviceConfig->brokerHost) && !networkHasGlobalIPv6();
+}
 
-  if (connectTo(deviceConfig->brokerHost)) return;
+static bool shouldRetryPrimary() {
+  if (!onFallback || primaryWaitingForIPv6()) return false;
+  if (millis() - lastPrimaryRetryAt < PRIMARY_RETRY_MS) return false;
+  lastPrimaryRetryAt = millis();
+  return true;
+}
+
+void mqttEnsureConnected() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (mqttClient.connected()) {
+    if (!shouldRetryPrimary()) return;
+    logPrintf("IPv6 disponível: trocando do servidor alternativo para o principal.\n");
+    mqttClient.disconnect();
+  } else if (lastAttemptAt != 0 && millis() - lastAttemptAt < RECONNECT_INTERVAL_MS) {
+    return;
+  }
+  lastAttemptAt = millis();
+  if (firstAttemptAt == 0) firstAttemptAt = millis();
+
+  if (primaryWaitingForIPv6() && millis() - firstAttemptAt < IPV6_WAIT_MS) {
+    logPrintf("Aguardando o IPv6 global para conectar em %s...\n", deviceConfig->brokerHost);
+    return;
+  }
+  if (connectTo(deviceConfig->brokerHost)) {
+    onFallback = false;
+    return;
+  }
   if (deviceConfig->brokerFallbackHost[0] != '\0') {
     logPrintf("Tentando o servidor alternativo %s.\n", deviceConfig->brokerFallbackHost);
-    connectTo(deviceConfig->brokerFallbackHost);
+    onFallback = connectTo(deviceConfig->brokerFallbackHost);
+    lastPrimaryRetryAt = millis();
   }
 }
 
