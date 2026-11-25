@@ -13,6 +13,7 @@ static const uint32_t MDNS_QUERY_TIMEOUT_MS = 2000;
 
 static const DeviceConfig *deviceConfig = nullptr;
 static char topic[64];
+static char inverterTopic[64];
 static char clientId[40];
 static unsigned long lastAttemptAt = 0;
 
@@ -38,6 +39,7 @@ static bool resolveBroker(IPAddress &ip) {
 void mqttSetup(const DeviceConfig &config) {
   deviceConfig = &config;
   snprintf(topic, sizeof(topic), "solarsense/%s/readings", deviceId());
+  snprintf(inverterTopic, sizeof(inverterTopic), "solarsense/%s/inverter", deviceId());
   snprintf(clientId, sizeof(clientId), "solarsense-%s", deviceId());
   MDNS.begin(clientId);
 }
@@ -101,4 +103,34 @@ void mqttPublishReading(const SensorReadings &readings) {
   mqttClient.publish(topic, (const uint8_t *)payload, payloadLen, false);
 
   logPrintf("Publicado em %s: %s\n", topic, payload);
+}
+
+void mqttPublishInverter(const InverterReadings &readings) {
+  if (!mqttClient.connected()) return;
+
+  JsonDocument doc;
+  char timestampBuf[25];
+  if (isoTimestampUtc(timestampBuf, sizeof(timestampBuf))) {
+    doc["timestamp"] = timestampBuf;
+  }
+  doc["power_w"] = readings.powerW;
+  doc["dc_power_w"] = readings.dcPowerW;
+  doc["daily_yield_wh"] = readings.dailyYieldWh;
+  doc["total_yield_wh"] = readings.totalYieldWh;
+  doc["internal_temp_c"] = readings.internalTempC;
+  doc["grid_frequency_hz"] = readings.gridFrequencyHz;
+  doc["status_code"] = readings.statusCode;
+  for (uint8_t i = 0; i < 3; i++) {
+    char key[20];
+    snprintf(key, sizeof(key), "mppt%u_voltage_v", i + 1);
+    doc[key] = readings.mpptVoltageV[i];
+    snprintf(key, sizeof(key), "mppt%u_current_a", i + 1);
+    doc[key] = readings.mpptCurrentA[i];
+  }
+
+  char payload[512];
+  const size_t payloadLen = serializeJson(doc, payload, sizeof(payload));
+  mqttClient.publish(inverterTopic, (const uint8_t *)payload, payloadLen, false);
+
+  logPrintf("Publicado em %s: %s\n", inverterTopic, payload);
 }

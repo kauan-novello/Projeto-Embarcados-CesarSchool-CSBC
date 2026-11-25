@@ -3,11 +3,14 @@ import re
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.device import Device
+from app.models.inverter_reading import InverterReading
 from app.models.pv_system import PVSystem
 from app.models.sensor_reading import SensorReading
+from app.schemas.inverter_reading import InverterReadingIn
 from app.schemas.reading import ReadingIn
 from app.services.inference_service import predict_hour
 from app.services.reading_service import ingest_reading
@@ -49,6 +52,34 @@ def ingest_device_reading(db: Session, *, device_id: str, payload: ReadingIn) ->
     except Exception:
         logger.exception("inference failed for system %s", system.id)
         db.rollback()
+    return reading
+
+
+def ingest_device_inverter(
+    db: Session, *, device_id: str, payload: InverterReadingIn
+) -> InverterReading | None:
+    now = datetime.now(UTC)
+    device = db.get(Device, device_id)
+    if device is None:
+        device = Device(id=device_id, last_seen_at=now)
+        db.add(device)
+    device.last_seen_at = now
+
+    if device.system_id is None:
+        db.commit()
+        return None
+    fields = payload.model_dump(exclude={"timestamp"})
+    reading = InverterReading(
+        system_id=device.system_id, recorded_at=payload.timestamp or now, source="modbus", **fields
+    )
+    db.add(reading)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        logger.info("duplicate modbus reading for system %s at %s", device.system_id, reading.recorded_at)
+        return None
+    db.refresh(reading)
     return reading
 
 

@@ -14,11 +14,13 @@ static const uint32_t SENSOR_STACK_BYTES = 4096;
 static const uint32_t MQTT_STACK_BYTES = 8192;
 static const uint32_t WIFI_STACK_BYTES = 3072;
 static const uint32_t BUTTON_STACK_BYTES = 10240;
+static const uint32_t INVERTER_STACK_BYTES = 4096;
 
 static const UBaseType_t MQTT_PRIORITY = 3;
 static const UBaseType_t SENSOR_PRIORITY = 2;
 static const UBaseType_t BUTTON_PRIORITY = 2;
 static const UBaseType_t WIFI_PRIORITY = 1;
+static const UBaseType_t INVERTER_PRIORITY = 2;
 
 static const uint32_t MQTT_QUEUE_WAIT_MS = 50;
 static const uint32_t WIFI_CHECK_INTERVAL_MS = 5000;
@@ -26,6 +28,7 @@ static const uint32_t BUTTON_POLL_MS = 50;
 static const uint32_t BUTTON_DEBOUNCE_MS = 50;
 
 static QueueHandle_t readingsQueue = nullptr;
+static QueueHandle_t inverterQueue = nullptr;
 static TaskHandle_t buttonTaskHandle = nullptr;
 static DeviceConfig *deviceConfig = nullptr;
 static volatile uint32_t lastButtonEdgeMs = 0;
@@ -53,13 +56,28 @@ static void sensorTask(void *) {
   }
 }
 
+#ifdef HAS_MODBUS
+static void inverterTask(void *) {
+  TickType_t lastWake = xTaskGetTickCount();
+  for (;;) {
+    const InverterReadings readings = inverterRead();
+    if (readings.valid) xQueueOverwrite(inverterQueue, &readings);
+    vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(MODBUS_POLL_MS));
+  }
+}
+#endif
+
 static void mqttTask(void *) {
   SensorReadings readings;
+  InverterReadings inverter;
   for (;;) {
     mqttEnsureConnected();
     mqttLoop();
     if (xQueueReceive(readingsQueue, &readings, pdMS_TO_TICKS(MQTT_QUEUE_WAIT_MS)) == pdTRUE) {
       mqttPublishReading(readings);
+    }
+    if (inverterQueue != nullptr && xQueueReceive(inverterQueue, &inverter, 0) == pdTRUE) {
+      mqttPublishInverter(inverter);
     }
   }
 }
@@ -93,6 +111,12 @@ static void buttonTask(void *) {
 void tasksStart(DeviceConfig &config) {
   deviceConfig = &config;
   readingsQueue = xQueueCreate(1, sizeof(SensorReadings));
+#ifdef HAS_MODBUS
+  inverterSetup();
+  inverterQueue = xQueueCreate(1, sizeof(InverterReadings));
+  xTaskCreatePinnedToCore(inverterTask, "inverter", INVERTER_STACK_BYTES, nullptr, INVERTER_PRIORITY, nullptr,
+                          APP_CPU_NUM);
+#endif
   pinMode(PIN_CONFIG_BUTTON, INPUT_PULLUP);
 
   xTaskCreatePinnedToCore(sensorTask, "sensors", SENSOR_STACK_BYTES, nullptr, SENSOR_PRIORITY, nullptr, APP_CPU_NUM);

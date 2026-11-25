@@ -6,19 +6,26 @@ from pydantic import ValidationError
 
 from app.core.config import settings
 from app.db.session import SessionLocal
+from app.schemas.inverter_reading import InverterReadingIn
 from app.schemas.reading import ReadingIn
-from app.services.device_service import ingest_device_reading, is_valid_device_id
+from app.services.device_service import (
+    ingest_device_inverter,
+    ingest_device_reading,
+    is_valid_device_id,
+)
 
 logger = logging.getLogger(__name__)
 
 READINGS_TOPIC_FILTER = "solarsense/+/readings"
+INVERTER_TOPIC_FILTER = "solarsense/+/inverter"
+TOPIC_KINDS = ("readings", "inverter")
 
 
-def _device_id_from_topic(topic: str) -> str | None:
+def _parse_topic(topic: str) -> tuple[str, str] | None:
     parts = topic.split("/")
-    if len(parts) != 3 or parts[0] != "solarsense" or parts[2] != "readings":
+    if len(parts) != 3 or parts[0] != "solarsense" or parts[2] not in TOPIC_KINDS:
         return None
-    return parts[1] if is_valid_device_id(parts[1]) else None
+    return (parts[1], parts[2]) if is_valid_device_id(parts[1]) else None
 
 
 def _on_connect(
@@ -28,25 +35,32 @@ def _on_connect(
     reason_code: mqtt.ReasonCode,
     properties: mqtt.Properties | None,
 ) -> None:
-    logger.info("Connected to MQTT broker (rc=%s), subscribing to %s", reason_code, READINGS_TOPIC_FILTER)
-    client.subscribe(READINGS_TOPIC_FILTER)
+    logger.info("Connected to MQTT broker (rc=%s), subscribing to device topics", reason_code)
+    client.subscribe([(READINGS_TOPIC_FILTER, 0), (INVERTER_TOPIC_FILTER, 0)])
 
 
 def _on_message(client: mqtt.Client, userdata: object, message: mqtt.MQTTMessage) -> None:
-    device_id = _device_id_from_topic(message.topic)
-    if device_id is None:
+    parsed = _parse_topic(message.topic)
+    if parsed is None:
         logger.warning("Discarding reading on unexpected topic %s", message.topic)
         return
+    device_id, kind = parsed
 
     try:
-        payload = ReadingIn.model_validate(json.loads(message.payload))
+        raw = json.loads(message.payload)
+        payload: ReadingIn | InverterReadingIn = (
+            InverterReadingIn.model_validate(raw) if kind == "inverter" else ReadingIn.model_validate(raw)
+        )
     except (json.JSONDecodeError, ValidationError):
         logger.warning("Discarding malformed reading on topic %s", message.topic)
         return
 
     db = SessionLocal()
     try:
-        ingest_device_reading(db, device_id=device_id, payload=payload)
+        if isinstance(payload, InverterReadingIn):
+            ingest_device_inverter(db, device_id=device_id, payload=payload)
+        else:
+            ingest_device_reading(db, device_id=device_id, payload=payload)
     finally:
         db.close()
 

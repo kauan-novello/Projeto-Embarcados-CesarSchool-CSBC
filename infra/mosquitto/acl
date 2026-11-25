@@ -1,5 +1,7 @@
 user device
 topic write solarsense/+/readings
+topic write solarsense/+/inverter
 
 user backend
 topic read solarsense/+/readings
+topic read solarsense/+/inverter
