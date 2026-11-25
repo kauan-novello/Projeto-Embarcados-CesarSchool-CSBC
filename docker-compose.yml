@@ -152,5 +152,9 @@ services:
       SOLARSENSE_SYSTEM_ID: ${SOLARSENSE_SYSTEM_ID:?SOLARSENSE_SYSTEM_ID is required}
       MLFLOW_TRACKING_URI: http://mlflow:5000
 
+networks:
+  default:
+    enable_ipv6: true
+
 volumes:
   postgres_data:
