@@ -6,6 +6,7 @@
 #include "mqtt_publisher.h"
 #include "provisioning.h"
 #include "sensors.h"
+#include "serial_console.h"
 #include "tasks.h"
 
 static DeviceConfig deviceConfig;
@@ -15,6 +16,7 @@ void setup() {
   logInit();
   sensorsSetup();
   deviceConfigLoad(deviceConfig);
+  serialConsoleStart(deviceConfig);
   provisioningBegin(deviceConfig);
   configTime(NTP_GMT_OFFSET_SEC, NTP_DAYLIGHT_OFFSET_SEC, NTP_SERVER);
   mqttSetup(deviceConfig);
