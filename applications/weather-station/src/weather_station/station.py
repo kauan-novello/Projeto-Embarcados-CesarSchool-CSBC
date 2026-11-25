@@ -21,15 +21,18 @@ def readings_topic(device_id: str) -> str:
     return f"solarsense/{device_id}/readings"
 
 
-def to_payload(weather: HourlyWeather, *, pairing: bool) -> dict[str, Any]:
-    return {
+def to_payload(weather: HourlyWeather, *, pairing: bool, pm25_ug_m3_per_pct: float = 10.0) -> dict[str, Any]:
+    payload: dict[str, Any] = {
         "timestamp": weather.hour_start.isoformat(),
         "irradiance": weather.irradiance_w_m2,
         "ambient_temp_c": weather.air_temp_c,
         "ambient_humidity_pct": weather.humidity_pct,
         "pressure_hpa": weather.pressure_hpa,
-        "pairing_mode": pairing,
     }
+    if weather.pm25_ug_m3 is not None and pm25_ug_m3_per_pct > 0:
+        payload["particulate_pct"] = round(weather.pm25_ug_m3 / pm25_ug_m3_per_pct, 2)
+    payload["pairing_mode"] = pairing
+    return payload
 
 
 def run(
@@ -60,6 +63,7 @@ def run(
             else:
                 pending = [hour for hour in hours if hour.hour_start > published]
             for hour in pending:
-                publisher.publish(topic, json.dumps(to_payload(hour, pairing=pairing)))
+                payload = to_payload(hour, pairing=pairing, pm25_ug_m3_per_pct=settings.pm25_ug_m3_per_pct)
+                publisher.publish(topic, json.dumps(payload))
             published = hours[-1].hour_start
         sleep(settings.pairing_publish_seconds if pairing else settings.check_interval_seconds)

@@ -6,7 +6,7 @@ import pytest
 
 from weather_station.config import ConfigError, load_settings
 from weather_station.open_meteo import HourlyWeather, fetch_closed_hours
-from weather_station.station import run
+from weather_station.station import run, to_payload
 
 HOUR = datetime(2026, 11, 10, 14, 0, tzinfo=UTC)
 ENV = {"MQTT_USERNAME": "device", "MQTT_PASSWORD": "device-password"}
@@ -125,3 +125,57 @@ def test_fetch_keeps_closed_hours_stamped_by_their_start():
         hours = fetch_closed_hours(client, -8.112, -35.015, now)
     assert [h.hour_start for h in hours] == [HOUR - timedelta(hours=1), HOUR]
     assert hours[-1] == _weather(HOUR)
+
+
+def _forecast_and_air_quality(air_quality: httpx.Response):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host.startswith("air-quality"):
+            return air_quality
+        return httpx.Response(
+            200,
+            json={
+                "hourly": {
+                    "time": ["2026-11-10T14:00", "2026-11-10T15:00"],
+                    "shortwave_radiation": [700, 640],
+                    "temperature_2m": [29.5, 29.1],
+                    "relative_humidity_2m": [60, 62],
+                    "surface_pressure": [1008.0, 1008.4],
+                }
+            },
+        )
+
+    return handler
+
+
+def test_fetch_attaches_pm25_from_the_air_quality_api():
+    air = httpx.Response(
+        200, json={"hourly": {"time": ["2026-11-10T14:00", "2026-11-10T15:00"], "pm2_5": [8.0, 12.5]}}
+    )
+    now = datetime(2026, 11, 10, 15, 20, tzinfo=UTC)
+    with httpx.Client(transport=httpx.MockTransport(_forecast_and_air_quality(air))) as client:
+        hours = fetch_closed_hours(client, -8.112, -35.015, now)
+    assert [h.pm25_ug_m3 for h in hours] == [8.0, 12.5]
+
+
+def test_air_quality_failure_keeps_the_weather():
+    now = datetime(2026, 11, 10, 15, 20, tzinfo=UTC)
+    handler = _forecast_and_air_quality(httpx.Response(503))
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        hours = fetch_closed_hours(client, -8.112, -35.015, now)
+    assert len(hours) == 2
+    assert all(h.pm25_ug_m3 is None for h in hours)
+
+
+def test_payload_converts_pm25_to_the_zph02_percentage():
+    weather = HourlyWeather(HOUR, 640.0, 29.1, 62.0, 1008.4, pm25_ug_m3=12.5)
+    assert to_payload(weather, pairing=False)["particulate_pct"] == 1.25
+    assert to_payload(weather, pairing=False, pm25_ug_m3_per_pct=5)["particulate_pct"] == 2.5
+
+
+def test_payload_omits_particulates_without_pm25():
+    assert "particulate_pct" not in to_payload(_weather(), pairing=False)
+
+
+def test_settings_read_the_pm25_conversion_factor():
+    assert load_settings(ENV).pm25_ug_m3_per_pct == 10.0
+    assert load_settings({**ENV, "PM25_UG_M3_PER_PCT": "7.5"}).pm25_ug_m3_per_pct == 7.5

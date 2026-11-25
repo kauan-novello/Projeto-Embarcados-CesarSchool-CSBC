@@ -22,6 +22,7 @@ class Settings:
     check_interval_seconds: int
     pairing_seconds: int
     pairing_publish_seconds: int
+    pm25_ug_m3_per_pct: float = 10.0
 
 
 def _number(env: Mapping[str, str], name: str, default: str, cast: type) -> float | int:
@@ -54,4 +55,5 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         check_interval_seconds=int(_number(env, "CHECK_INTERVAL_SECONDS", "300", int)),
         pairing_seconds=int(_number(env, "PAIRING_SECONDS", "0", int)),
         pairing_publish_seconds=int(_number(env, "PAIRING_PUBLISH_SECONDS", "5", int)),
+        pm25_ug_m3_per_pct=float(_number(env, "PM25_UG_M3_PER_PCT", "10", float)),
     )
