@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, IPvAnyAddress
 
 
 class ReadingIn(BaseModel):
@@ -14,6 +14,7 @@ class ReadingIn(BaseModel):
     pressure_hpa: float | None = None
     particulate_pct: float | None = None
     pairing_mode: bool = False
+    device_ip: IPvAnyAddress | None = None
 
 
 class ReadingOut(BaseModel):

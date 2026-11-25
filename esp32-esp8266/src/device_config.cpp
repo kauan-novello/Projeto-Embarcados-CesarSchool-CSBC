@@ -2,6 +2,9 @@
 #include "config.h"
 #include <Preferences.h>
 #include <esp_system.h>
+#if __has_include(<esp_mac.h>)
+#include <esp_mac.h>
+#endif
 
 static const char *NVS_NAMESPACE = "solarsense";
 
@@ -13,6 +16,7 @@ void deviceConfigLoad(DeviceConfig &config) {
   Preferences prefs;
   prefs.begin(NVS_NAMESPACE, false);
   readString(prefs, "broker_host", DEFAULT_MQTT_BROKER_HOST).toCharArray(config.brokerHost, sizeof(config.brokerHost));
+  readString(prefs, "broker_host2", "").toCharArray(config.brokerFallbackHost, sizeof(config.brokerFallbackHost));
   config.brokerPort = prefs.isKey("broker_port") ? prefs.getUShort("broker_port") : DEFAULT_MQTT_BROKER_PORT;
   readString(prefs, "broker_user", "").toCharArray(config.brokerUser, sizeof(config.brokerUser));
   readString(prefs, "broker_pass", "").toCharArray(config.brokerPassword, sizeof(config.brokerPassword));
@@ -24,6 +28,7 @@ void deviceConfigSave(const DeviceConfig &config) {
   Preferences prefs;
   prefs.begin(NVS_NAMESPACE, false);
   prefs.putString("broker_host", config.brokerHost);
+  prefs.putString("broker_host2", config.brokerFallbackHost);
   prefs.putUShort("broker_port", config.brokerPort);
   prefs.putString("broker_user", config.brokerUser);
   prefs.putString("broker_pass", config.brokerPassword);

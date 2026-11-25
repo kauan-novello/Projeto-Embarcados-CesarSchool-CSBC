@@ -47,6 +47,9 @@ class PVSystem(Base):
     device_id: Mapped[str | None] = column_property(
         select(Device.id).where(Device.system_id == id).correlate_except(Device).scalar_subquery()
     )
+    device_ip: Mapped[str | None] = column_property(
+        select(Device.last_ip).where(Device.system_id == id).correlate_except(Device).scalar_subquery()
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_reading_at: Mapped[datetime | None] = column_property(
         select(func.max(SensorReading.recorded_at))

@@ -32,6 +32,7 @@ class PVSystemOut(BaseModel):
     training_started_at: datetime
     photo_url: str | None
     device_id: str | None
+    device_ip: str | None
     weather_station_id: str | None
     last_reading_at: datetime | None
 

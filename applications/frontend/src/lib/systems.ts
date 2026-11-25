@@ -11,6 +11,7 @@ interface PVSystemResponse {
   training_started_at: string
   photo_url: string | null
   device_id: string | null
+  device_ip: string | null
   weather_station_id: string | null
   last_reading_at: string | null
 }
@@ -26,6 +27,7 @@ function toPVSystem(response: PVSystemResponse): PVSystem {
     trainingStartedAt: response.training_started_at,
     photoUrl: response.photo_url ?? undefined,
     deviceId: response.device_id,
+    deviceIp: response.device_ip,
     weatherStationId: response.weather_station_id,
     lastReadingAt: response.last_reading_at,
   }

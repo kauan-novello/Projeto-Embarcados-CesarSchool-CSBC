@@ -1,6 +1,7 @@
 #include "mqtt_publisher.h"
 #include "config.h"
 #include "logger.h"
+#include "network_info.h"
 #include "provisioning.h"
 #include <ArduinoJson.h>
 #include <ESPmDNS.h>
@@ -25,8 +26,7 @@ static bool isMdnsName(const char *host) {
   return len > 6 && strcasecmp(host + len - 6, ".local") == 0;
 }
 
-static bool resolveBroker(IPAddress &ip) {
-  const char *host = deviceConfig->brokerHost;
+static bool resolveBroker(const char *host, IPAddress &ip) {
   if (ip.fromString(host)) return true;
   if (isMdnsName(host)) {
     const String name = String(host).substring(0, strlen(host) - 6);
@@ -34,6 +34,35 @@ static bool resolveBroker(IPAddress &ip) {
     return ip != IPAddress();
   }
   return WiFi.hostByName(host, ip) == 1;
+}
+
+static bool connectTo(const char *host) {
+  if (host[0] == '\0') return false;
+  if (networkIsIPv6Literal(host) && !networkHasGlobalIPv6()) {
+    logPrintf("Servidor %s é IPv6, mas a placa ainda não tem IPv6 global.\n", host);
+    return false;
+  }
+
+  IPAddress brokerIp;
+  if (!resolveBroker(host, brokerIp)) {
+    logPrintf("Não achei o servidor %s na rede.\n", host);
+    return false;
+  }
+  mqttClient.setServer(brokerIp, deviceConfig->brokerPort);
+
+  const String brokerAddress = brokerIp.toString();
+  const char *family = networkIsIPv6Literal(brokerAddress.c_str()) ? "IPv6" : "IPv4";
+  logPrintf("Conectando ao broker MQTT %s (%s) por %s, a partir de %s...\n", host, brokerAddress.c_str(), family,
+            networkDeviceIp().c_str());
+  if (mqttClient.connect(clientId, deviceConfig->brokerUser, deviceConfig->brokerPassword)) {
+    logPrintf("Broker MQTT conectado por %s.\n", family);
+    return true;
+  }
+  logPrintf("Conexão com o broker falhou, rc=%d\n", mqttClient.state());
+  if (mqttClient.state() == MQTT_CONNECT_BAD_CREDENTIALS || mqttClient.state() == MQTT_CONNECT_UNAUTHORIZED) {
+    logPrintf("Usuário ou senha MQTT recusados: segure BOOT para reabrir o portal e corrigir.\n");
+  }
+  return false;
 }
 
 void mqttSetup(const DeviceConfig &config) {
@@ -49,21 +78,10 @@ void mqttEnsureConnected() {
   if (lastAttemptAt != 0 && millis() - lastAttemptAt < RECONNECT_INTERVAL_MS) return;
   lastAttemptAt = millis();
 
-  IPAddress brokerIp;
-  if (!resolveBroker(brokerIp)) {
-    logPrintf("Não achei o servidor %s na rede.\n", deviceConfig->brokerHost);
-    return;
-  }
-  mqttClient.setServer(brokerIp, deviceConfig->brokerPort);
-
-  logPrintf("Conectando ao broker MQTT %s (%s)...\n", deviceConfig->brokerHost, brokerIp.toString().c_str());
-  if (mqttClient.connect(clientId, deviceConfig->brokerUser, deviceConfig->brokerPassword)) {
-    logPrintf("Broker MQTT conectado.\n");
-  } else {
-    logPrintf("Conexão com o broker falhou, rc=%d\n", mqttClient.state());
-    if (mqttClient.state() == MQTT_CONNECT_BAD_CREDENTIALS || mqttClient.state() == MQTT_CONNECT_UNAUTHORIZED) {
-      logPrintf("Usuário ou senha MQTT recusados: segure BOOT para reabrir o portal e corrigir.\n");
-    }
+  if (connectTo(deviceConfig->brokerHost)) return;
+  if (deviceConfig->brokerFallbackHost[0] != '\0') {
+    logPrintf("Tentando o servidor alternativo %s.\n", deviceConfig->brokerFallbackHost);
+    connectTo(deviceConfig->brokerFallbackHost);
   }
 }
 
@@ -96,6 +114,7 @@ void mqttPublishReading(const SensorReadings &readings) {
   doc["irradiance"] = readings.irradiancePct;
   if (!isnan(readings.pressureHpa)) doc["pressure_hpa"] = readings.pressureHpa;
   if (!isnan(readings.particulatePct)) doc["particulate_pct"] = readings.particulatePct;
+  doc["device_ip"] = networkDeviceIp();
   if (provisioningInPairingWindow()) doc["pairing_mode"] = true;
 
   char payload[384];

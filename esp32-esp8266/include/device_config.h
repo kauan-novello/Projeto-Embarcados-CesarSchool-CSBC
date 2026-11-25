@@ -4,6 +4,7 @@
 
 struct DeviceConfig {
   char brokerHost[64];
+  char brokerFallbackHost[64];
   uint16_t brokerPort;
   char brokerUser[32];
   char brokerPassword[64];

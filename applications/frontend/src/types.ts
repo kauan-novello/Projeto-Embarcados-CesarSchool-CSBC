@@ -10,6 +10,7 @@ export interface PVSystem {
   trainingStartedAt: string
   photoUrl?: string
   deviceId: string | null
+  deviceIp: string | null
   weatherStationId: string | null
   lastReadingAt: string | null
 }

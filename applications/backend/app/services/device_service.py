@@ -34,6 +34,8 @@ def ingest_device_reading(db: Session, *, device_id: str, payload: ReadingIn) ->
     device.last_seen_at = now
     if payload.pairing_mode:
         device.pairing_seen_at = now
+    if payload.device_ip is not None:
+        device.last_ip = str(payload.device_ip)
 
     if device.system_id is None:
         db.commit()
