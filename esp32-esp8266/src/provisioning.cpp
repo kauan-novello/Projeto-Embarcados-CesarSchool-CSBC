@@ -11,6 +11,7 @@ static DeviceConfig *activeConfig = nullptr;
 static unsigned long pairingWindowEndsAt = 0;
 
 static WiFiManagerParameter brokerHostParam("broker_host", "Servidor (IP ou nome .local)", "", 63);
+static WiFiManagerParameter brokerFallbackParam("broker_host2", "Servidor alternativo (IPv4, opcional)", "", 63);
 static WiFiManagerParameter brokerPortParam("broker_port", "Porta MQTT", "", 5);
 static WiFiManagerParameter brokerUserParam("broker_user", "Usuário MQTT", "", 31);
 static WiFiManagerParameter brokerPasswordParam("broker_pass", "Senha MQTT (vazio mantém a atual)", "", 63,
@@ -19,7 +20,11 @@ static WiFiManagerParameter brokerPasswordParam("broker_pass", "Senha MQTT (vazi
 static void onParamsSaved() {
   String host(brokerHostParam.getValue());
   host.trim();
+  if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
   host.toCharArray(activeConfig->brokerHost, sizeof(activeConfig->brokerHost));
+  String fallback(brokerFallbackParam.getValue());
+  fallback.trim();
+  fallback.toCharArray(activeConfig->brokerFallbackHost, sizeof(activeConfig->brokerFallbackHost));
   activeConfig->brokerPort = (uint16_t)atoi(brokerPortParam.getValue());
   String user(brokerUserParam.getValue());
   user.trim();
@@ -35,6 +40,7 @@ static void onParamsSaved() {
 static void fillParams(const DeviceConfig &config) {
   snprintf(portBuf, sizeof(portBuf), "%u", config.brokerPort);
   brokerHostParam.setValue(config.brokerHost, 63);
+  brokerFallbackParam.setValue(config.brokerFallbackHost, 63);
   brokerPortParam.setValue(portBuf, 5);
   brokerUserParam.setValue(config.brokerUser, 31);
 }
@@ -46,6 +52,7 @@ static void setupPortal(DeviceConfig &config) {
 
   wifiManager.setTitle("SolarSense");
   wifiManager.addParameter(&brokerHostParam);
+  wifiManager.addParameter(&brokerFallbackParam);
   wifiManager.addParameter(&brokerPortParam);
   wifiManager.addParameter(&brokerUserParam);
   wifiManager.addParameter(&brokerPasswordParam);
@@ -64,6 +71,9 @@ static void rebootUnlessReady(bool connected) {
 
 void provisioningBegin(DeviceConfig &config) {
   WiFi.mode(WIFI_STA);
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  WiFi.enableIPv6();
+#endif
   setupPortal(config);
 
   bool connected;
@@ -78,7 +88,7 @@ void provisioningBegin(DeviceConfig &config) {
   rebootUnlessReady(connected);
 
   WiFi.setAutoReconnect(true);
-  logPrintf("Wi-Fi conectado, IP: %s\n", WiFi.localIP().toString().c_str());
+  logPrintf("Wi-Fi conectado, IPv4: %s\n", WiFi.localIP().toString().c_str());
 
   if (config.pairingPending) {
     pairingWindowEndsAt = millis() + PAIRING_WINDOW_MS;
