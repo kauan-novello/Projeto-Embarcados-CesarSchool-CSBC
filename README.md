@@ -21,7 +21,7 @@ weather-station ───┘              │                    ^
 ```
 
 - **Embarcado** (`esp32-esp8266/`): firmware PlatformIO/Arduino. Lê os sensores e publica em `solarsense/{device_id}/readings`, onde `device_id` é o MAC da placa.
-- **Backend** (`applications/backend/`): FastAPI + SQLAlchemy + Alembic. Ingere as leituras do MQTT, expõe a API, dispara o alerta de superaquecimento por e-mail e prevê cada hora nova com o modelo campeão.
+- **Backend** (`applications/backend/`): FastAPI + SQLAlchemy + Alembic. Ingere as leituras e o inversor pelo MQTT, expõe a API, envia alertas por e-mail e prevê cada hora nova com o modelo campeão.
 - **sungrow-collector** (`applications/sungrow-collector/`): lê o inversor pela API iSolarCloud a cada 5 minutos.
 - **weather-station** (`applications/weather-station/`): publica o clima horário da Open-Meteo no mesmo contrato MQTT da ESP, para a usina que ainda não tem placa instalada.
 - **ML** (`src/`, `dags/`, `notebooks/`): cinco modelos (KNN, Árvore de Decisão, Random Forest, AdaBoost e MLP) comparados no MLflow contra um baseline físico; o campeão é registrado e usado nas previsões. O Airflow roda o pipeline horário e o retreino semanal.
@@ -29,11 +29,9 @@ weather-station ───┘              │                    ^
 
 O dashboard é único para as duas disciplinas, já que o edital do AM/ML1 exige que ele mostre métricas do SE.
 
-Potência estimada como `P ≈ V_nominal (220 V) × I_medido`: a tensão AC não é medida diretamente, para evitar qualquer contato do ESP32 com a rede elétrica.
-
 ## Segurança elétrica
 
-O inversor opera em corrente alternada de rede (~220 V). A instalação do sensor de corrente (garra SCT-013) no cabo de saída do inversor é feita com supervisão de eletricista qualificado. Não há instrumentação do lado DC (painel-inversor), que opera em tensões mais altas.
+Nenhum componente do protótipo toca a fiação de potência, nem do lado CC (painéis) nem do lado CA (rede). A geração vem do próprio inversor: pela porta RS-485 (Modbus RTU), lida pela ESP32, e pela API iSolarCloud, lida pelo `sungrow-collector`.
 
 ## Como rodar
 
@@ -61,7 +59,7 @@ O coletor do inversor usa um arquivo próprio: `applications/sungrow-collector/.
 | `postgres` | 5432 | |
 | `backend` | 8000 | aplica as migrações ao iniciar |
 | `mlflow` | 5000 | apenas em `localhost` |
-| `airflow` | 8080 | apenas em `localhost` |
+| `airflow` | 8081 | apenas em `localhost` |
 | `sungrow-collector`, `weather-station`, `ml` | — | sem porta exposta |
 
 O frontend roda à parte:
@@ -90,9 +88,13 @@ pio device monitor
 
 | Ambiente | Uso |
 |---|---|
+| `esp32dev-live` | placa principal: LDR, BMP280, DHT11, ZPH02 e leitura do inversor por Modbus, publicação a cada 2 s |
+| `esp32dev-inverter-sim` | segunda ESP32 fazendo o papel do inversor (escravo Modbus) |
 | `esp32dev` | sensores reais, publicação a cada 15 s |
-| `esp32dev-live` | LDR, BME280, DHT11 e ZPH02, publicação a cada 2 s |
 | `esp32dev-bench` | valores simulados, sem nenhum sensor ligado |
+| `esp32dev-live-legacy` | mesmo que `esp32dev-live` no core Arduino 2.0.17, sem IPv6 (volta segura) |
+
+Os ambientes usam o core Arduino 3.3 (plataforma pioarduino), exceto o `-legacy`. Os testes do protocolo Modbus rodam na placa: `pio test -e esp32dev-bench -f test_modbus_rtu`.
 
 O firmware roda sobre FreeRTOS, com quatro tarefas fixadas no core de aplicação:
 
@@ -101,11 +103,35 @@ O firmware roda sobre FreeRTOS, com quatro tarefas fixadas no core de aplicaçã
 | `mqtt` | 3 | única dona do cliente MQTT: conecta, mantém a conexão e publica o que sai da fila |
 | `sensors` | 2 | lê os sensores a cada intervalo fixo (`vTaskDelayUntil`) e grava a última leitura na fila |
 | `button` | 2 | acordada por uma interrupção (task notification) quando o botão BOOT é pressionado; confirma os 3 s e abre o portal |
+| `inverter` | 2 | mestre Modbus: consulta o inversor a cada 10 s e grava a leitura em uma segunda fila |
 | `wifi` | 1 | verifica o Wi-Fi a cada 5 s e reconecta se ele cair |
 
 A fila guarda só a leitura mais recente (`xQueueOverwrite`), para que uma leitura velha nunca seja publicada com o horário de agora. Um mutex protege a porta serial, usada por todas as tarefas.
 
 Na primeira inicialização a placa abre a rede Wi-Fi `SolarSense-XXXX`. No portal, informe o Wi-Fi, o endereço do servidor, a porta, o usuário `device` e a senha definida em `MQTT_DEVICE_PASSWORD`. Para reabrir o portal, segure o botão BOOT por 3 segundos. Depois de salvar, a placa fica 10 minutos em modo de pareamento e aparece no app para ser vinculada a um sistema.
+
+#### Console serial
+
+Com a placa no USB (`pio device monitor`, 115200 baud), dá para configurar sem o portal:
+
+| Comando | Efeito |
+|---|---|
+| `wifi <rede>` e `senha <senha>` | Wi-Fi (aplicado no `salvar`) |
+| `mqtt <host>[:porta]` ou `mqtt [ipv6]:porta` | servidor MQTT principal |
+| `mqtt-fallback <host>` | servidor alternativo em IPv4 |
+| `mqtt-user <usuário>`, `mqtt-pass <senha>` | credenciais do broker |
+| `status` | rede, IPs e servidor em uso |
+| `salvar` | grava e reinicia |
+
+#### Leitura do inversor (Modbus RTU)
+
+A placa principal é mestre Modbus RTU (9600 8N1, escravo 1, função 0x04) e lê de uma vez os registradores 5003 a 5038 do Sungrow SG36CX-P2: energia do dia e total, temperatura interna, tensões e correntes MPPT, potência CC e CA, frequência e estado. O resultado vai para `solarsense/{device_id}/inverter` e aparece no dashboard com `source = modbus`.
+
+Ligação com um módulo MAX485 (alimentado em 5 V): DI no GPIO26, DE e RE juntos no GPIO27 e RO no GPIO25 por um divisor 1 kΩ / 2 kΩ, porque o RO sai em 5 V. Na bancada, a segunda ESP32 gravada com `esp32dev-inverter-sim` responde com o mesmo mapa de registradores, seguindo uma curva solar comprimida em 10 minutos. Sem os módulos, as duas placas também se falam por UART direta (GPIO26 de uma no GPIO25 da outra, nos dois sentidos, e GND comum).
+
+#### IPv6
+
+A placa habilita IPv6 e pega endereço global por SLAAC. O servidor principal pode ser um endereço IPv6 (`mqtt [2804:…]:1883`). Se a rede não entregar IPv6 global em 15 s, ou se o principal não responder, a placa conecta no servidor alternativo em IPv4 (`mqtt-fallback`) e tenta voltar ao principal a cada 60 s. O IP usado vai no campo `device_ip` e aparece no dashboard. A rede do Docker Compose tem IPv6 habilitado.
 
 Sem placa, o simulador publica no mesmo contrato:
 
@@ -118,11 +144,33 @@ MQTT_USERNAME=device MQTT_PASSWORD=... python scripts/simulate_esp32.py A1B2C3D4
 
 ![Esquemático de ligações do ESP32](schematics/solarsense-esquematico.png)
 
-O arquivo vetorial está em [`schematics/solarsense-esquematico.svg`](schematics/solarsense-esquematico.svg). Os pinos seguem `esp32-esp8266/include/config.h`: LDR no GPIO36, BME280/BMP280 em I²C (GPIO21 e GPIO22), DHT11 no GPIO4, ZPH02 na UART2 (GPIO16) e o botão BOOT no GPIO0.
+O arquivo vetorial está em [`schematics/solarsense-esquematico.svg`](schematics/solarsense-esquematico.svg). Os pinos seguem `esp32-esp8266/include/config.h`: LDR no GPIO36, BME280/BMP280 em I²C (GPIO21 e GPIO22), DHT11 no GPIO4, ZPH02 na UART2 (GPIO16), MAX485 no GPIO25 (RO), GPIO26 (DI) e GPIO27 (DE/RE), e o botão BOOT no GPIO0.
+
+## Alertas por e-mail
+
+O backend acompanha temperatura ambiente, umidade, particulados e temperatura do painel. Cada grandeza abre um episódio quando passa do limite e só o fecha quando volta abaixo do limite menos uma margem, para não disparar várias vezes com o valor oscilando. Um novo e-mail da mesma grandeza só sai depois de `ALERT_COOLDOWN_MIN` (30 min). O destinatário é o e-mail de cadastro do dono da usina.
+
+| Grandeza | Limite | Margem |
+|---|---|---|
+| Temperatura ambiente | 40 °C | 2 °C |
+| Umidade | 95 % | 3 % |
+| Particulados | 20 % | 5 % |
+| Temperatura do painel | 65 °C | 5 °C |
+
+Os limites e o servidor SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_STARTTLS`) vêm do `.env`; ver `.env.example`. Sem `SMTP_HOST`, nenhum e-mail é enviado.
+
+Para testar sem conta de e-mail, use o Mailpit (caixa em `http://localhost:8025`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mailpit
+SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_STARTTLS=false docker compose up -d --no-deps backend
+cd applications/backend
+python scripts/simulate_esp32.py <device_id> --temp 42 --umidade 97 --particulados 25 --count 3
+```
 
 ## Segurança
 
-- O broker não aceita conexões anônimas. O usuário `device` só publica em `solarsense/+/readings` e o usuário `backend` só lê desse tópico (`infra/mosquitto/acl`). As senhas vêm do `.env` e o arquivo de senhas é gerado quando o container sobe.
+- O broker não aceita conexões anônimas. O usuário `device` só publica em `solarsense/+/readings` e `solarsense/+/inverter`, e o usuário `backend` só lê desses tópicos (`infra/mosquitto/acl`). As senhas vêm do `.env` e o arquivo de senhas é gerado quando o container sobe.
 - O firmware não carrega credenciais: Wi-Fi, servidor e usuário/senha do broker são informados no portal e ficam na NVS da placa.
 - A sessão do app é um JWT em cookie `httpOnly`. Toda rota de sistema verifica o dono no servidor.
 - O tráfego MQTT não usa TLS; o broker é pensado para a rede local da instalação.
@@ -152,7 +200,7 @@ Os mesmos comandos, mais `ruff` e `mypy`, rodam no GitHub Actions a cada push (`
 │   └── weather-station/      ESP virtual com clima da Open-Meteo
 ├── esp32-esp8266/            SE — firmware
 ├── schematics/               SE — esquemático das ligações (SVG e PNG)
-├── docs/                     SE — relatório do Check Point (PDF)
+├── docs/                     SE — relatório final (CSBC) e do Check Point (PDF)
 ├── data/raw/                 AM/ML1 — dados do INMET usados na comparação
 ├── notebooks/                AM/ML1 — análise exploratória
 ├── src/                      AM/ML1 — features, treino e previsão
