@@ -24,6 +24,7 @@ static unsigned long lastPrimaryRetryAt = 0;
 static bool onFallback = false;
 
 static WiFiClient wifiClient;
+static const uint16_t MQTT_BUFFER_BYTES = 1024;
 static PubSubClient mqttClient(wifiClient);
 
 static bool isMdnsName(const char *host) {
@@ -75,6 +76,7 @@ void mqttSetup(const DeviceConfig &config) {
   snprintf(topic, sizeof(topic), "solarsense/%s/readings", deviceId());
   snprintf(inverterTopic, sizeof(inverterTopic), "solarsense/%s/inverter", deviceId());
   snprintf(clientId, sizeof(clientId), "solarsense-%s", deviceId());
+  mqttClient.setBufferSize(MQTT_BUFFER_BYTES);
   MDNS.begin(clientId);
 }
 
@@ -150,8 +152,10 @@ void mqttPublishReading(const SensorReadings &readings) {
 
   char payload[384];
   const size_t payloadLen = serializeJson(doc, payload, sizeof(payload));
-  mqttClient.publish(topic, (const uint8_t *)payload, payloadLen, false);
-
+  if (!mqttClient.publish(topic, (const uint8_t *)payload, payloadLen, false)) {
+    logPrintf("Falha ao publicar em %s (%u bytes).\n", topic, (unsigned)payloadLen);
+    return;
+  }
   logPrintf("Publicado em %s: %s\n", topic, payload);
 }
 
@@ -180,7 +184,9 @@ void mqttPublishInverter(const InverterReadings &readings) {
 
   char payload[512];
   const size_t payloadLen = serializeJson(doc, payload, sizeof(payload));
-  mqttClient.publish(inverterTopic, (const uint8_t *)payload, payloadLen, false);
-
+  if (!mqttClient.publish(inverterTopic, (const uint8_t *)payload, payloadLen, false)) {
+    logPrintf("Falha ao publicar em %s (%u bytes).\n", inverterTopic, (unsigned)payloadLen);
+    return;
+  }
   logPrintf("Publicado em %s: %s\n", inverterTopic, payload);
 }
