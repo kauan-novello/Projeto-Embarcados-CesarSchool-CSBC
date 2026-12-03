@@ -36,20 +36,32 @@ class AlertNotification:
 def alert_rules() -> list[AlertRule]:
     return [
         AlertRule(
-            "ambient_temp_c", "Temperatura ambiente", "°C",
-            settings.alert_ambient_temp_c, settings.alert_ambient_temp_hysteresis_c,
+            "ambient_temp_c",
+            "Temperatura ambiente",
+            "°C",
+            settings.alert_ambient_temp_c,
+            settings.alert_ambient_temp_hysteresis_c,
         ),
         AlertRule(
-            "ambient_humidity_pct", "Umidade do ar", "%",
-            settings.alert_humidity_pct, settings.alert_humidity_hysteresis_pct,
+            "ambient_humidity_pct",
+            "Umidade do ar",
+            "%",
+            settings.alert_humidity_pct,
+            settings.alert_humidity_hysteresis_pct,
         ),
         AlertRule(
-            "particulate_pct", "Particulados", "%",
-            settings.alert_particulate_pct, settings.alert_particulate_hysteresis_pct,
+            "particulate_pct",
+            "Particulados",
+            "%",
+            settings.alert_particulate_pct,
+            settings.alert_particulate_hysteresis_pct,
         ),
         AlertRule(
-            "panel_temp_c", "Temperatura do painel", "°C",
-            settings.alert_panel_temp_c, settings.alert_panel_temp_hysteresis_c,
+            "panel_temp_c",
+            "Temperatura do painel",
+            "°C",
+            settings.alert_panel_temp_c,
+            settings.alert_panel_temp_hysteresis_c,
         ),
     ]
 
