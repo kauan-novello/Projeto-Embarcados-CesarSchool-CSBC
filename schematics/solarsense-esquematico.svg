@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" font-family="DejaVu Sans, Arial, sans-serif">
-  <rect width="1400" height="900" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1030" viewBox="0 0 1400 1030" font-family="DejaVu Sans, Arial, sans-serif">
+  <rect width="1400" height="1030" fill="#ffffff"/>
 
-  <text x="40" y="48" font-size="26" font-weight="bold" fill="#1d1d1d">SolarSense – esquemático de ligações (ESP32 + sensores)</text>
+  <text x="40" y="48" font-size="26" font-weight="bold" fill="#1d1d1d">SolarSense – esquemático de ligações (ESP32 + sensores + RS-485)</text>
   <text x="40" y="76" font-size="14" fill="#555">Firmware em /esp32-esp8266 · ambiente esp32dev-live · mapa de pinos em include/config.h</text>
 
   <defs>
@@ -30,6 +30,9 @@
     <circle cx="840" cy="210" r="5" fill="#e07a00"/><text x="826" y="215" text-anchor="end">VIN (5 V)</text>
     <circle cx="840" cy="250" r="5" fill="#1d1d1d"/><text x="826" y="255" text-anchor="end">GND</text>
     <circle cx="840" cy="340" r="5" fill="#c0392b"/><text x="826" y="345" text-anchor="end">GPIO16 (RX2)</text>
+    <circle cx="840" cy="420" r="5" fill="#d6336c"/><text x="826" y="425" text-anchor="end">GPIO27 (DE/RE)</text>
+    <circle cx="840" cy="460" r="5" fill="#d6336c"/><text x="826" y="465" text-anchor="end">GPIO26 (TX1)</text>
+    <circle cx="840" cy="500" r="5" fill="#d6336c"/><text x="826" y="505" text-anchor="end">GPIO25 (RX1)</text>
     <circle cx="840" cy="600" r="5" fill="#16a085"/><text x="826" y="605" text-anchor="end">GPIO0 (BOOT)</text>
   </g>
 
@@ -136,13 +139,44 @@
   <text x="1160" y="605" font-size="13" fill="#1d1d1d">chave → GND</text>
   <use href="#gnd" x="1250" y="630"/>
 
+  <g stroke="#d6336c" stroke-width="2" fill="none">
+    <polyline points="840,420 1040,420 1040,880 1070,880"/>
+    <polyline points="840,460 1010,460 1010,830 1070,830"/>
+    <polyline points="840,500 980,500 980,700"/>
+    <polyline points="980,740 980,780 1070,780"/>
+    <polyline points="980,650 950,650"/>
+  </g>
+  <circle cx="980" cy="650" r="5" fill="#d6336c"/>
+  <rect x="971" y="700" width="18" height="40" fill="#fff" stroke="#1d1d1d" stroke-width="2"/>
+  <text x="962" y="725" font-size="12" text-anchor="end" fill="#1d1d1d">1 kΩ</text>
+  <rect x="906" y="641" width="44" height="18" fill="#fff" stroke="#1d1d1d" stroke-width="2"/>
+  <text x="928" y="634" font-size="12" text-anchor="middle" fill="#1d1d1d">2 kΩ</text>
+  <line x1="906" y1="650" x2="880" y2="650" stroke="#1d1d1d" stroke-width="2"/>
+  <use href="#gnd" x="880" y="650"/>
+  <text x="1000" y="773" font-size="12" fill="#d6336c">RO</text>
+  <text x="1018" y="823" font-size="12" fill="#d6336c">DI</text>
+  <text x="1046" y="873" font-size="12" fill="#d6336c">DE</text>
+
+  <rect x="1070" y="700" width="270" height="300" rx="10" fill="#ffffff" stroke="#1d1d1d" stroke-width="2"/>
+  <text x="1088" y="728" font-size="15" font-weight="bold" fill="#1d1d1d">MAX485 – RS-485</text>
+  <text x="1088" y="746" font-size="12" fill="#555">Modbus RTU 9600 8N1, escravo 1</text>
+  <g font-size="13" fill="#1d1d1d">
+    <text x="1088" y="785">RO → 1 kΩ → GPIO25</text>
+    <text x="1088" y="835">DI ← GPIO26</text>
+    <text x="1088" y="885">DE + RE (unidos) ← GPIO27</text>
+    <text x="1088" y="915" fill="#e07a00">VCC → 5 V (VIN)</text>
+    <text x="1088" y="940">GND ⏚</text>
+    <text x="1088" y="965" font-weight="bold">A, B → porta RS-485 do inversor</text>
+    <text x="1088" y="985" font-size="12" fill="#555">(bancada: 2.ª ESP32 simulando)</text>
+  </g>
+
   <g stroke-width="2" fill="none">
     <line x1="700" y1="770" x2="700" y2="820" stroke="#e07a00"/>
   </g>
   <rect x="610" y="820" width="180" height="40" rx="8" fill="#fff4e0" stroke="#e07a00" stroke-width="2"/>
   <text x="700" y="845" font-size="14" text-anchor="middle" fill="#1d1d1d">Alimentação USB 5 V</text>
 
-  <rect x="40" y="716" width="470" height="150" rx="8" fill="#f8f9fa" stroke="#adb5bd"/>
+  <rect x="40" y="716" width="560" height="190" rx="8" fill="#f8f9fa" stroke="#adb5bd"/>
   <text x="56" y="742" font-size="14" font-weight="bold" fill="#1d1d1d">Legenda</text>
   <g font-size="12" fill="#1d1d1d">
     <rect x="56" y="754" width="28" height="4" fill="#d62828"/><text x="92" y="760">3V3</text>
@@ -153,8 +187,10 @@
     <rect x="160" y="774" width="28" height="4" fill="#e9a100"/><text x="196" y="780">I²C SCL</text>
     <rect x="270" y="774" width="28" height="4" fill="#8e44ad"/><text x="306" y="780">1-wire DHT11</text>
     <rect x="410" y="774" width="28" height="4" fill="#c0392b"/><text x="446" y="780">UART</text>
+    <rect x="56" y="794" width="28" height="4" fill="#d6336c"/><text x="92" y="800">RS-485 / Modbus (UART1)</text>
   </g>
-  <text x="56" y="806" font-size="12" fill="#555">O ESP32 opera em 3,3 V; o ZPH02 é alimentado pelo pino VIN (5 V da USB).</text>
-  <text x="56" y="824" font-size="12" fill="#555">Resistores: 1 kΩ no divisor do LDR, 1 kΩ em série no TX do ZPH02</text>
-  <text x="56" y="842" font-size="12" fill="#555">e 10 kΩ de pull-up no DHT11. Não há atuadores.</text>
+  <text x="56" y="826" font-size="12" fill="#555">O ESP32 opera em 3,3 V; o ZPH02 e o MAX485 são alimentados pelo VIN (5 V da USB).</text>
+  <text x="56" y="844" font-size="12" fill="#555">Resistores: 1 kΩ no divisor do LDR, 1 kΩ em série no TX do ZPH02,</text>
+  <text x="56" y="862" font-size="12" fill="#555">10 kΩ de pull-up no DHT11 e divisor 1 kΩ / 2 kΩ no RO do MAX485</text>
+  <text x="56" y="880" font-size="12" fill="#555">(o RO sai em 5 V; o GPIO25 aceita 3,3 V). Não há atuadores.</text>
 </svg>
